@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CLAUDE CRAB — Reef 1-1</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --rust: #d97757;
+        --deep: #0b1f2a;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        background: radial-gradient(
+          ellipse at 50% 20%,
+          #14374a 0%,
+          var(--deep) 65%,
+          #06121a 100%
+        );
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        font-family: "Press Start 2P", monospace;
+        color: #e8dcc8;
+        overflow: hidden;
+      }
+      h1 {
+        font-size: 14px;
+        letter-spacing: 2px;
+        color: var(--rust);
+        text-shadow: 0 3px 0 #6e2f1c;
+      }
+      #shell {
+        position: relative;
+        line-height: 0;
+        border: 4px solid #1d4257;
+        box-shadow:
+          0 0 0 4px #06121a,
+          0 24px 60px rgba(0, 0, 0, 0.6);
+      }
+      canvas {
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        width: min(85vw, calc((100vh - 120px) * 256 / 240));
+        height: auto;
+        display: block;
+        background: #7ecbd8;
+      }
+      #hint {
+        font-size: 8px;
+        opacity: 0.65;
+        letter-spacing: 1px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>CLAUDE CRAB</h1>
+    <div id="shell"><canvas id="game" width="256" height="240"></canvas></div>
+    <div id="hint">
+      ARROWS / WASD MOVE &nbsp;·&nbsp; SPACE JUMP &nbsp;·&nbsp; ENTER START
+    </div>
+    <script>
+      "use strict";
+      // ============================================================
+      // CLAUDE CRAB — an original NES-style platformer homage.
+      // 256x240 internal resolution, 16px tiles, tile-grid physics.
+      // ============================================================
+      const cvs = document.getElementById("game");
+      const ctx = cvs.getContext("2d");
+      const W = 256,
+        H = 240,
+        TILE = 16,
+        ROWS = 15;
+
+      // ---------- level ----------
+      // tile ids: 0 empty, 1 sand block, 2 coral brick, 3 ? block, 4 used block, 5 tube
+      const LW = 212;
+      const T = new Uint8Array(LW * ROWS);
+      const setT = (x, y, id) => {
+        if (x >= 0 && x < LW && y >= 0 && y < ROWS) T[y * LW + x] = id;
+      };
+      const getT = (x, y) =>
+        x < 0 || x >= LW ? 1 : y < 0 || y >= ROWS ? 0 : T[y * LW + x];
+      const isSolid = (id) => id >= 1 && id <= 5;
+
+      let coins = [],
+        enemies = [],
+        pops = [];
+      const FLAG_X = 198;
+
+      function buildLevel() {
+        T.fill(0);
+        coins = [];
+        enemies = [];
+        pops = [];
+        const ground = (a, b) => {
+          for (let x = a; x <= b; x++) {
+            setT(x, 13, 1);
+            setT(x, 14, 1);
+          }
+        };
+        const tube = (x, h) => {
+          for (let y = 13 - h; y < 13; y++) {
+            setT(x, y, 5);
+            setT(x + 1, y, 5);
+          }
+        };
+        const coin = (x, y) =>
+          coins.push({ x: x * TILE + 5, y: y * TILE + 4, got: false });
+        const enemy = (x) =>
+          enemies.push({
+            x: x * TILE,
+            y: 12 * TILE + 4,
+            vx: -0.35,
+            vy: 0,
+            dead: 0,
+          });
+
+        ground(0, 68);
+        ground(71, 85);
+        ground(89, 152);
+        ground(156, 211);
+
+        setT(16, 9, 3);
+        setT(20, 9, 2);
+        setT(21, 9, 3);
+        setT(22, 9, 2);
+        setT(23, 9, 3);
+        setT(24, 9, 2);
+        setT(22, 5, 3);
+        tube(28, 2);
+        tube(38, 3);
+        tube(46, 4);
+        tube(57, 4);
+        coin(31, 8);
+        coin(32, 8);
+        coin(42, 7);
+        enemy(22);
+        enemy(40);
+        enemy(51);
+        enemy(53);
+
+        setT(77, 9, 2);
+        setT(78, 9, 3);
+        setT(79, 9, 2);
+        coin(72, 9);
+        coin(78, 5);
+        enemy(80);
+
+        setT(94, 9, 2);
+        setT(95, 9, 2);
+        setT(96, 9, 3);
+        setT(97, 9, 2);
+        setT(100, 5, 2);
+        setT(101, 5, 2);
+        setT(102, 5, 2);
+        setT(103, 5, 3);
+        setT(104, 5, 2);
+        coin(101, 4);
+        coin(102, 4);
+        coin(103, 4);
+        enemy(97);
+        enemy(99);
+        setT(112, 9, 3);
+        setT(115, 9, 3);
+        setT(115, 5, 3);
+        tube(122, 2);
+        tube(130, 3);
+        enemy(126);
+        enemy(134);
+        enemy(136);
+        // pyramid up / down before the big gap
+        for (let i = 0; i < 4; i++)
+          for (let y = 12 - i; y <= 12; y++) setT(140 + i, y, 1);
+        for (let i = 0; i < 4; i++)
+          for (let y = 9 + i; y <= 12; y++) setT(146 + i, y, 1);
+        coin(143, 7);
+        coin(144, 7);
+
+        setT(160, 9, 2);
+        setT(161, 9, 3);
+        setT(162, 9, 2);
+        enemy(163);
+        enemy(165);
+        tube(170, 2);
+        // final staircase
+        for (let i = 0; i < 8; i++)
+          for (let y = 12 - i; y <= 12; y++) setT(180 + i, y, 1);
+        coin(184, 3);
+        coin(185, 3);
+      }
+
+      // ---------- input ----------
+      const keys = {};
+      let audioCtx = null;
+      addEventListener("keydown", (e) => {
+        if (
+          ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(
+            e.key,
+          )
+        )
+          e.preventDefault();
+        keys[e.key.toLowerCase()] = true;
+        if (!audioCtx) {
+          try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          } catch (_) {}
+        }
+      });
+      addEventListener("keyup", (e) => (keys[e.key.toLowerCase()] = false));
+      const left = () => keys["arrowleft"] || keys["a"];
+      const right = () => keys["arrowright"] || keys["d"];
+      const jump = () => keys[" "] || keys["arrowup"] || keys["w"];
+      const start = () => keys["enter"] || keys[" "];
+
+      // ---------- sound (tiny chiptune synth) ----------
+      function sfx(name) {
+        if (!audioCtx) return;
+        const t = audioCtx.currentTime;
+        const tone = (f0, f1, dur, type, vol) => {
+          const o = audioCtx.createOscillator(),
+            g = audioCtx.createGain();
+          o.type = type;
+          o.frequency.setValueAtTime(f0, t);
+          o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), t + dur);
+          g.gain.setValueAtTime(vol, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+          o.connect(g);
+          g.connect(audioCtx.destination);
+          o.start(t);
+          o.stop(t + dur);
+        };
+        if (name === "jump") tone(220, 660, 0.18, "square", 0.12);
+        if (name === "coin") {
+          tone(988, 988, 0.07, "square", 0.12);
+          tone(1319, 1319, 0.25, "square", 0.1);
+        }
+        if (name === "stomp") tone(300, 90, 0.12, "triangle", 0.2);
+        if (name === "bump") tone(120, 80, 0.1, "square", 0.15);
+        if (name === "die") {
+          tone(660, 110, 0.6, "square", 0.12);
+        }
+        if (name === "win") {
+          [523, 659, 784, 1047].forEach((f, i) =>
+            tone(f, f, 0.15, "square", 0.1),
+          );
+        }
+      }
+
+      // ---------- game state ----------
+      const ST = { TITLE: 0, PLAY: 1, DYING: 2, WIN: 3, OVER: 4 };
+      let state = ST.TITLE,
+        stateTimer = 0,
+        frame = 0;
+      let score = 0,
+        coinCount = 0,
+        lives = 3,
+        time = 300,
+        timeTick = 0;
+      const P = {
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        w: 12,
+        h: 13,
+        face: 1,
+        ground: false,
+        jumpHeld: false,
+      };
+
+      function resetPlayer() {
+        P.x = 40;
+        P.y = 11 * TILE;
+        P.vx = 0;
+        P.vy = 0;
+        P.face = 1;
+        P.ground = false;
+      }
+      function newGame() {
+        score = 0;
+        coinCount = 0;
+        lives = 3;
+        newRun();
+      }
+      function newRun() {
+        buildLevel();
+        resetPlayer();
+        time = 300;
+        timeTick = 0;
+        state = ST.PLAY;
+      }
+
+      // ---------- physics ----------
+      function tileHitbox(px, py, w, h, cb) {
+        const x0 = Math.floor(px / TILE),
+          x1 = Math.floor((px + w - 1) / TILE);
+        const y0 = Math.floor(py / TILE),
+          y1 = Math.floor((py + h - 1) / TILE);
+        for (let ty = y0; ty <= y1; ty++)
+          for (let tx = x0; tx <= x1; tx++) {
+            const id = getT(tx, ty);
+            if (isSolid(id) && cb(tx, ty, id)) return true;
+          }
+        return false;
+      }
+
+      function moveEntity(e, w, h, headBump) {
+        // horizontal
+        e.x += e.vx;
+        tileHitbox(e.x, e.y, w, h, (tx) => {
+          if (e.vx > 0) e.x = tx * TILE - w;
+          else e.x = (tx + 1) * TILE;
+          e.vx = headBump ? 0 : -e.vx; // enemies reverse, player stops
+          return true;
+        });
+        // vertical
+        e.y += e.vy;
+        e.ground = false;
+        tileHitbox(e.x, e.y, w, h, (tx, ty, id) => {
+          if (e.vy > 0) {
+            e.y = ty * TILE - h;
+            e.vy = 0;
+            e.ground = true;
+          } else if (e.vy < 0) {
+            e.y = (ty + 1) * TILE;
+            e.vy = 0;
+            if (headBump) headBump(tx, ty, id);
+          }
+          return true;
+        });
+      }
+
+      function bumpBlock(tx, ty, id) {
+        if (id === 3) {
+          setT(tx, ty, 4);
+          pops.push({ x: tx * TILE + 4, y: ty * TILE - 10, vy: -3, life: 30 });
+          score += 200;
+          coinCount++;
+          sfx("coin");
+        } else {
+          sfx("bump");
+        }
+      }
+
+      function updatePlay() {
+        // --- player ---
+        const acc = 0.14,
+          maxV = P.ground ? 2.1 : 2.1;
+        if (left()) {
+          P.vx = Math.max(P.vx - acc, -maxV);
+          P.face = -1;
+        } else if (right()) {
+          P.vx = Math.min(P.vx + acc, maxV);
+          P.face = 1;
+        } else P.vx *= P.ground ? 0.85 : 0.98;
+        if (Math.abs(P.vx) < 0.05) P.vx = 0;
+
+        if (jump() && P.ground && !P.jumpHeld) {
+          P.vy = -7.6;
+          P.jumpHeld = true;
+          sfx("jump");
+        }
+        if (!jump()) {
+          if (P.vy < -3) P.vy = -3; // variable jump height
+          P.jumpHeld = false;
+        }
+        P.vy = Math.min(P.vy + 0.42, 7);
+        moveEntity(P, P.w, P.h, bumpBlock);
+        if (P.x < 0) P.x = 0;
+
+        // fell in a pit
+        if (P.y > H + 24) return die();
+
+        // --- coins ---
+        for (const c of coins) {
+          if (
+            !c.got &&
+            P.x < c.x + 6 &&
+            P.x + P.w > c.x &&
+            P.y < c.y + 8 &&
+            P.y + P.h > c.y
+          ) {
+            c.got = true;
+            coinCount++;
+            score += 100;
+            sfx("coin");
+          }
+        }
+
+        // --- enemies ---
+        for (const e of enemies) {
+          if (e.dead) {
+            e.dead--;
+            continue;
+          }
+          if (Math.abs(e.x - P.x) > W) continue; // off-screen: sleep
+          e.vy = Math.min(e.vy + 0.42, 7);
+          moveEntity(e, 14, 11);
+          if (e.y > H + 24) {
+            e.dead = -1;
+            continue;
+          }
+          // player contact
+          if (
+            P.x < e.x + 14 &&
+            P.x + P.w > e.x &&
+            P.y < e.y + 11 &&
+            P.y + P.h > e.y
+          ) {
+            if (P.vy > 1 && P.y + P.h - e.y < 9) {
+              e.dead = 30;
+              P.vy = -5;
+              score += 100;
+              sfx("stomp");
+            } else return die();
+          }
+        }
+        enemies = enemies.filter((e) => e.dead >= 0);
+
+        // --- coin pops ---
+        for (const p of pops) {
+          p.y += p.vy;
+          p.vy += 0.25;
+          p.life--;
+        }
+        pops = pops.filter((p) => p.life > 0);
+
+        // --- flag ---
+        if (P.x + P.w > FLAG_X * TILE + 6) {
+          state = ST.WIN;
+          stateTimer = 0;
+          score += time * 10;
+          sfx("win");
+        }
+
+        // --- timer ---
+        if (++timeTick >= 24) {
+          timeTick = 0;
+          if (--time <= 0) return die();
+        }
+      }
+
+      function die() {
+        state = ST.DYING;
+        stateTimer = 0;
+        P.vy = -7;
+        sfx("die");
+      }
+
+      function updateDying() {
+        stateTimer++;
+        if (stateTimer > 20) {
+          P.vy = Math.min(P.vy + 0.35, 7);
+          P.y += P.vy;
+        }
+        if (P.y > H + 60 && stateTimer > 90) {
+          if (--lives <= 0) {
+            state = ST.OVER;
+            stateTimer = 0;
+          } else newRun();
+        }
+      }
+
+      function updateWin() {
+        stateTimer++;
+        // crab scuttles off to the right past the flag
+        if (P.x < (FLAG_X + 8) * TILE) {
+          P.vx = 1;
+          P.vy = Math.min(P.vy + 0.42, 7);
+          moveEntity(P, P.w, P.h);
+        }
+        if (stateTimer > 260) {
+          state = ST.TITLE;
+          stateTimer = 0;
+        }
+      }
+
+      // ---------- drawing ----------
+      const px = (x, y, w, h, c) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(x | 0, y | 0, w, h);
+      };
+
+      function drawSprite(art, colors, x, y, flip) {
+        const h = art.length,
+          w = art[0].length;
+        for (let r = 0; r < h; r++)
+          for (let c = 0; c < w; c++) {
+            const k = art[r][flip ? w - 1 - c : c];
+            if (k !== ".") px(x + c, y + r, 1, 1, colors[k]);
+          }
+      }
+
+      const CRAB_COLORS = {
+        r: "#d97757",
+        d: "#93401f",
+        l: "#f0a380",
+        w: "#fff8ee",
+        k: "#1a1208",
+      };
+      const CRAB_STAND = [
+        ".w............w.",
+        ".k............k.",
+        "..d..........d..",
+        "..ddrrrrrrrrdd..",
+        "ll.rrwkrrkwrr.ll",
+        "ldrrrrrrrrrrrrdl",
+        "ll.rrrrrrrrrr.ll",
+        "...dddrddrddd...",
+        "...d..d..d..d...",
+      ];
+      const CRAB_WALK = [
+        ".w............w.",
+        ".k............k.",
+        "..d..........d..",
+        "..ddrrrrrrrrdd..",
+        "ll.rrwkrrkwrr.ll",
+        "ldrrrrrrrrrrrrdl",
+        "ll.rrrrrrrrrr.ll",
+        "...dddrddrddd...",
+        "..d..d....d..d..",
+      ];
+      const CRAB_JUMP = [
+        ".w............w.",
+        ".k............k.",
+        "l.d..........d.l",
+        "llddrrrrrrrrddll",
+        "ld.rrwkrrkwrr.dl",
+        ".drrrrrrrrrrrrd.",
+        "...rrrrrrrrrr...",
+        "..ddd.rddr.ddd..",
+        ".d..........d...",
+      ];
+      const BUG_COLORS = {
+        b: "#3f7f8c",
+        d: "#24505a",
+        w: "#f2ead8",
+        k: "#171717",
+        s: "#a8d8d8",
+      };
+      const BUG = [
+        "..s..s..s..s..",
+        ".sbbbbbbbbbbs.",
+        "sbbwkbbbbwkbbs",
+        ".bbbbbbbbbbbb.",
+        "..dbdbdbdbdb..",
+      ];
+      const BUG_WALK = [
+        "..s..s..s..s..",
+        ".sbbbbbbbbbbs.",
+        "sbbwkbbbbwkbbs",
+        ".bbbbbbbbbbbb.",
+        ".db.dbdbdb.db.",
+      ];
+
+      function drawTile(id, sx, sy, tx, ty) {
+        if (id === 1) {
+          // sand block
+          px(sx, sy, 16, 16, "#e0b268");
+          px(sx, sy, 16, 2, "#f2d192");
+          px(sx, sy + 14, 16, 2, "#a87b3c");
+          px(sx, sy, 1, 16, "#f2d192");
+          px(sx + 15, sy, 1, 16, "#a87b3c");
+          px(sx + 4, sy + 5, 2, 2, "#c9995a");
+          px(sx + 10, sy + 9, 2, 2, "#c9995a");
+        } else if (id === 2) {
+          // coral brick
+          px(sx, sy, 16, 16, "#c96a5a");
+          for (let r = 0; r < 4; r++) {
+            px(sx, sy + r * 4 + 3, 16, 1, "#7e352c");
+            px(sx + (r % 2 ? 4 : 10), sy + r * 4, 1, 3, "#7e352c");
+          }
+        } else if (id === 3) {
+          // ? block
+          const glow = (frame >> 4) % 2 ? "#f6c445" : "#eab02c";
+          px(sx, sy, 16, 16, glow);
+          px(sx, sy, 16, 1, "#fbe8a0");
+          px(sx, sy + 15, 16, 1, "#8c5a12");
+          px(sx + 1, sy + 1, 1, 1, "#8c5a12");
+          px(sx + 14, sy + 1, 1, 1, "#8c5a12");
+          px(sx + 1, sy + 14, 1, 1, "#8c5a12");
+          px(sx + 14, sy + 14, 1, 1, "#8c5a12");
+          ctx.fillStyle = "#7e3a10";
+          px(sx + 6, sy + 3, 5, 2, "#7e3a10");
+          px(sx + 9, sy + 5, 2, 2, "#7e3a10");
+          px(sx + 7, sy + 7, 2, 2, "#7e3a10");
+          px(sx + 7, sy + 11, 2, 2, "#7e3a10");
+        } else if (id === 4) {
+          // used block
+          px(sx, sy, 16, 16, "#8c6a4a");
+          px(sx, sy, 16, 1, "#a8886a");
+          px(sx, sy + 15, 16, 1, "#5a3f28");
+        } else if (id === 5) {
+          // coral tube
+          const lip = getT(tx, ty - 1) !== 5;
+          px(sx, sy, 16, 16, "#4aa88c");
+          const leftEdge = getT(tx - 1, ty) !== 5;
+          px(
+            sx + (leftEdge ? 1 : 0),
+            sy,
+            2,
+            16,
+            leftEdge ? "#8ce0c4" : "#4aa88c",
+          );
+          if (!leftEdge) px(sx + 13, sy, 2, 16, "#2c6a56");
+          if (lip) {
+            px(
+              sx - (leftEdge ? 2 : 0),
+              sy,
+              18,
+              3,
+              leftEdge ? "#66c4a4" : "#66c4a4",
+            );
+            px(sx - (leftEdge ? 2 : 0), sy, 18, 1, "#8ce0c4");
+          }
+        }
+      }
+
+      function drawBackground(camX) {
+        // water sky
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, "#8fd4e0");
+        g.addColorStop(1, "#5aa8c4");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        // far coral silhouettes (parallax)
+        ctx.fillStyle = "#74bcd0";
+        for (let i = 0; i < 40; i++) {
+          const bx = ((i * 173) % (LW * TILE)) - camX * 0.4;
+          if (bx < -40 || bx > W) continue;
+          const bh = 24 + ((i * 37) % 40);
+          ctx.fillRect(bx, 208 - bh, 8, bh);
+          ctx.fillRect(bx - 5, 208 - bh + 10, 5, 3);
+          ctx.fillRect(bx + 8, 208 - bh + 18, 5, 3);
+        }
+        // bubbles
+        ctx.fillStyle = "rgba(255,255,255,.5)";
+        for (let i = 0; i < 24; i++) {
+          const bx = ((i * 311) % (LW * TILE)) - camX * 0.7;
+          if (bx < -4 || bx > W) continue;
+          const by = (i * 53 + frame * 0.3) % 200;
+          ctx.fillRect(bx, 200 - by, 2, 2);
+        }
+      }
+
+      function drawFlag(camX) {
+        const fx = FLAG_X * TILE - camX;
+        if (fx < -20 || fx > W + 20) return;
+        px(fx + 7, 3 * TILE, 2, 10 * TILE, "#d8e4e0"); // pole
+        px(fx + 4, 3 * TILE - 4, 8, 6, "#f6c445"); // topper
+        const wave = (frame >> 3) % 2 ? 1 : 0;
+        px(fx - 8, 3 * TILE + 4 + wave, 15, 10, "#d97757"); // pennant
+        px(fx - 8, 3 * TILE + 4 + wave, 15, 2, "#f0a380");
+      }
+
+      function drawHUD() {
+        ctx.fillStyle = "#fff";
+        ctx.font = '8px "Press Start 2P", monospace';
+        ctx.textBaseline = "top";
+        ctx.fillText("CLAUDE", 8, 8);
+        ctx.fillText(String(score).padStart(6, "0"), 8, 18);
+        ctx.fillText("x" + String(coinCount).padStart(2, "0"), 104, 18);
+        px(94, 18, 6, 8, "#f6c445");
+        px(96, 20, 2, 4, "#8c5a12");
+        ctx.fillText("REEF 1-1", 148, 8);
+        ctx.fillText("TIME", 216, 8);
+        ctx.fillText(String(Math.max(time, 0)).padStart(3, "0"), 224, 18);
+        px(60, 8, 8, 8, "transparent");
+        ctx.fillText("x" + lives, 74, 8);
+        drawSprite(CRAB_STAND, CRAB_COLORS, 56, 7, false);
+      }
+
+      function centerText(txt, y, color) {
+        ctx.fillStyle = color || "#fff";
+        ctx.font = '8px "Press Start 2P", monospace';
+        const w = ctx.measureText(txt).width;
+        ctx.fillText(txt, (W - w) / 2, y);
+      }
+
+      function render() {
+        const camX = Math.max(0, Math.min(P.x - 108, LW * TILE - W));
+        drawBackground(camX);
+
+        // tiles
+        const tx0 = Math.floor(camX / TILE),
+          tx1 = tx0 + Math.ceil(W / TILE) + 1;
+        for (let ty = 0; ty < ROWS; ty++)
+          for (let tx = tx0; tx <= tx1; tx++) {
+            const id = getT(tx, ty);
+            if (id) drawTile(id, tx * TILE - camX, ty * TILE, tx, ty);
+          }
+        drawFlag(camX);
+
+        // coins
+        for (const c of coins) {
+          if (c.got) continue;
+          const sx = c.x - camX;
+          if (sx < -8 || sx > W) continue;
+          const spin = (frame >> 3) % 4,
+            cw = spin === 1 || spin === 3 ? 2 : 6;
+          px(sx + 3 - cw / 2 + 2, c.y, cw, 8, "#f6c445");
+          px(sx + 3 - cw / 2 + 2, c.y + 2, cw, 4, "#fbe8a0");
+        }
+        // coin pops
+        for (const p of pops) {
+          px(p.x - camX, p.y, 6, 8, "#f6c445");
+        }
+
+        // enemies
+        for (const e of enemies) {
+          const sx = e.x - camX;
+          if (sx < -16 || sx > W) continue;
+          if (e.dead)
+            px(sx, e.y + 6, 14, 5, "#24505a"); // squashed
+          else
+            drawSprite(
+              (frame >> 4) % 2 ? BUG : BUG_WALK,
+              BUG_COLORS,
+              sx,
+              e.y,
+              e.vx > 0,
+            );
+        }
+
+        // player
+        if (state !== ST.OVER) {
+          const art = !P.ground
+            ? CRAB_JUMP
+            : Math.abs(P.vx) > 0.3 && (frame >> 3) % 2
+              ? CRAB_WALK
+              : CRAB_STAND;
+          drawSprite(
+            art,
+            CRAB_COLORS,
+            P.x - camX - 2,
+            P.y + P.h - 9,
+            P.face < 0,
+          );
+        }
+
+        drawHUD();
+
+        if (state === ST.TITLE) {
+          ctx.fillStyle = "rgba(6,18,26,.72)";
+          ctx.fillRect(0, 0, W, H);
+          ctx.fillStyle = "#d97757";
+          ctx.font = '16px "Press Start 2P", monospace';
+          const t = "CLAUDE CRAB";
+          ctx.fillText(t, (W - ctx.measureText(t).width) / 2, 72);
+          for (let i = 0; i < 3; i++)
+            drawSprite(CRAB_STAND, CRAB_COLORS, 76 + i * 36, 104, i % 2 === 1);
+          centerText("AN ORIGINAL 8-BIT REEF ADVENTURE", 140, "#8ce0c4");
+          if ((frame >> 5) % 2) centerText("PRESS ENTER TO START", 172);
+          centerText("© 2026 REEFWARE", 210, "#7ba8b8");
+        } else if (state === ST.WIN) {
+          centerText("REEF CLEAR!", 96, "#f6c445");
+          centerText("BONUS " + time * 10, 116);
+        } else if (state === ST.OVER) {
+          ctx.fillStyle = "rgba(6,18,26,.72)";
+          ctx.fillRect(0, 0, W, H);
+          centerText("GAME OVER", 110, "#d97757");
+        }
+      }
+
+      // ---------- main loop ----------
+      function tick() {
+        frame++;
+        if (state === ST.TITLE && start()) {
+          keys["enter"] = keys[" "] = false;
+          newGame();
+        } else if (state === ST.PLAY) updatePlay();
+        else if (state === ST.DYING) updateDying();
+        else if (state === ST.WIN) updateWin();
+        else if (state === ST.OVER && ++stateTimer > 180) state = ST.TITLE;
+        render();
+        requestAnimationFrame(tick);
+      }
+      buildLevel();
+      resetPlayer();
+      document.fonts.ready.then(() => requestAnimationFrame(tick));
+      // fallback if font API unavailable
+      setTimeout(() => {
+        if (frame === 0) requestAnimationFrame(tick);
+      }, 800);
+    </script>
+  </body>
+</html>
